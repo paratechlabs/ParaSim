@@ -98,7 +98,6 @@ local ST_TITLE = 0
 local ST_PLAY  = 1
 local ST_OVER  = 2
 local ST_RATES = 3
-local ST_CAMERA = 4
 
 -- state -------------------------------------------------------------
 local state   = ST_TITLE
@@ -125,17 +124,16 @@ local RT_STEP  = { 10, 5, 10, 5, 10, 5, 1 }
 local RT_LABEL = { "ROLL RATE", "ROLL EXPO", "PITCH RATE", "PITCH EXPO",
                    "YAW RATE", "YAW EXPO", "ANGLE TILT", "RESET ALL" }
 local CFG_FILE = "/SCRIPTS/PARASIM.cfg"
-local menuSel = 1             -- title menu row: 1 MODE, 2 GAME, 3 RATES, 4 CAMERA
+local menuSel = 1             -- title menu row: 1 MODE, 2 GAME, 3 RATES
 local rateSel = 1             -- row on the RATES screen
 local navV = { dir = 0, t = 0, t0 = 0 }   -- stick "button" state, up/down
 local navH = { dir = 0, t = 0, t0 = 0 }   -- stick "button" state, left/right
 local flightMode = 0    -- 0 = ANGLE (self-levelling), 1 = ACRO
 local gameType = 0      -- 0 = CHALLENGE, 1 = FREESTYLE (no timer, bumps bounce)
 local camMode = 0       -- 0 = FPV camera, 1 = CHASE camera (ENTER in flight)
-local CH_D = 42         -- adjustable chase camera distance behind the drone
-local CH_H = 20         -- adjustable chase camera height above the drone
-local CH_PITCH = 0.45   -- adjustable chase camera look-down angle
-local camSel = 1
+local CH_D = 42         -- chase camera distance behind the drone
+local CH_H = 20         -- chase camera height above the drone
+local CH_PITCH = 0.45   -- chase camera looks down by this much
 
 -- camera (set once per frame)
 local cpx, cpy, cpz = 0, 0, 0
@@ -849,51 +847,10 @@ local function drawGround()
   seg3w(gx1, g0, 0, gx1, gy1, 0, SOLID_P)
 end
 
--- simple outdoor scenery: trees and parked cars around the building
--- Kept as wireframe geometry so it remains readable on a 128x64 display.
-local function drawTree(tx, ty, h)
-  local top = h
-  seg3w(tx, ty, 0, tx, ty, top * 0.48, SOLID_P)
-  seg3w(tx - 2, ty, top * 0.48, tx + 2, ty, top * 0.48, SOLID_P)
-  seg3w(tx, ty - 2, top * 0.48, tx, ty + 2, top * 0.48, SOLID_P)
-  -- three-tier triangular canopy
-  seg3w(tx, ty, top, tx - 8, ty, top * 0.38, SOLID_P)
-  seg3w(tx, ty, top, tx + 8, ty, top * 0.38, SOLID_P)
-  seg3w(tx - 8, ty, top * 0.38, tx + 8, ty, top * 0.38, SOLID_P)
-  seg3w(tx, ty - 7, top * 0.78, tx - 6, ty, top * 0.25, DOT_P)
-  seg3w(tx, ty - 7, top * 0.78, tx + 6, ty, top * 0.25, DOT_P)
-end
-
-local function drawCar(cx0, cy0)
-  local z0 = 0
-  -- compact box body and cabin
-  seg3w(cx0 - 8, cy0 - 4, z0 + 3, cx0 + 8, cy0 - 4, z0 + 3, SOLID_P)
-  seg3w(cx0 - 8, cy0 + 4, z0 + 3, cx0 + 8, cy0 + 4, z0 + 3, SOLID_P)
-  seg3w(cx0 - 8, cy0 - 4, z0 + 3, cx0 - 8, cy0 + 4, z0 + 3, SOLID_P)
-  seg3w(cx0 + 8, cy0 - 4, z0 + 3, cx0 + 8, cy0 + 4, z0 + 3, SOLID_P)
-  seg3w(cx0 - 5, cy0 - 3, 3, cx0 - 3, cy0 - 2, 7, SOLID_P)
-  seg3w(cx0 + 5, cy0 - 3, 3, cx0 + 3, cy0 - 2, 7, SOLID_P)
-  seg3w(cx0 - 3, cy0 - 2, 7, cx0 + 3, cy0 - 2, 7, SOLID_P)
-  seg3w(cx0 - 5, cy0 + 3, 3, cx0 - 3, cy0 + 2, 7, SOLID_P)
-  seg3w(cx0 + 5, cy0 + 3, 3, cx0 + 3, cy0 + 2, 7, SOLID_P)
-  seg3w(cx0 - 3, cy0 + 2, 7, cx0 + 3, cy0 + 2, 7, SOLID_P)
-end
-
-local function drawScenery()
-  drawTree(-S * 1.7, S * 0.2, 23)
-  drawTree(-S * 1.9, S * 2.0, 27)
-  drawTree((NX + 1.7) * S, S * 0.4, 25)
-  drawTree((NX + 1.9) * S, S * 2.4, 22)
-  drawTree(S * 1.0, (NY + 1.7) * S, 24)
-  drawCar(-S * 1.35, S * 1.4)
-  drawCar((NX + 1.35) * S, S * 2.0)
-end
-
 local function drawScene()
   lcd.clear()
   setView()
   drawGround()
-  drawScenery()
   drawLattice()
   drawPanels()
   if gameType == 0 then drawTarget() end
@@ -938,29 +895,9 @@ local function drawTitle()
   end
   lcd.drawText(16, 43, "RATES", SML)
   lcd.drawText(48, 43, "<EDIT>", SML)
-  lcd.drawText(16, 51, "CAMERA", SML)
-  lcd.drawText(48, 51, "<SET>", SML)
   if invertP then lcd.drawText(100, 43, "INV", SML) end
-  lcd.drawText(10, 59, "ENTER=GO EXIT=QUIT", SML)
+  lcd.drawText(10, 51, "ENTER=GO EXIT=QUIT", SML)
   drawDroneAt(110, 12)
-end
-
-local function drawCameraSettings()
-  lcd.clear()
-  lcd.drawText(1, 1, "CAMERA SETTINGS", SML)
-  lcd.drawText(79, 1, "EXIT: BACK", SML)
-  fillBox(0, 9, W, 1, FORCE_F)
-  local labels = { "DISTANCE", "HEIGHT", "LOOK DOWN" }
-  local vals = { CH_D, CH_H, floor(CH_PITCH * 100 + 0.5) }
-  local units = { "u", "u", "%" }
-  for i = 1, 3 do
-    local yy = 17 + (i - 1) * 12
-    if camSel == i then lcd.drawText(1, yy, ">", SML) end
-    lcd.drawText(10, yy, labels[i], SML)
-    lcd.drawNumber(91, yy, vals[i], SML)
-    lcd.drawText(115, yy, units[i], SML)
-  end
-  lcd.drawText(3, 55, "STICK UP/DN SELECT", SML)
 end
 
 local function drawOver()
@@ -997,7 +934,8 @@ local function drawRates()
       if idx == 2 or idx == 4 or idx == 6 then
         lcd.drawText(116, yy, "%", SML)
       elseif idx ~= 7 then
-        lcd.drawText(116, yy, "/s", SML)      end
+        lcd.drawText(116, yy, "/s", SML)
+      end
     else
       lcd.drawText(90, yy, "<GO>", SML)
     end
@@ -1034,8 +972,8 @@ local function run(event, touchState)
       local dv, hv = stickFire("ele", navV, now)
       if dv ~= 0 and hv == 0 then
         menuSel = menuSel - dv
-        if menuSel < 1 then menuSel = 4 end
-        if menuSel > 4 then menuSel = 1 end
+        if menuSel < 1 then menuSel = 3 end
+        if menuSel > 3 then menuSel = 1 end
       end
       local dh, hh = stickFire("ail", navH, now)
       if dh ~= 0 and hh == 0 then
@@ -1043,41 +981,11 @@ local function run(event, touchState)
           flightMode = 1 - flightMode
         elseif menuSel == 2 then
           gameType = 1 - gameType
-        elseif menuSel == 3 then
+        else
           state = ST_RATES
           stateT = now
           rateSel = 1
           armNav(now)
-        else
-          state = ST_CAMERA
-          stateT = now
-          camSel = 1
-          armNav(now)
-        end
-      end
-    end
-  elseif state == ST_CAMERA then
-    if exit or enter then
-      state = ST_TITLE
-      stateT = now
-      armNav(now)
-    else
-      local dv = stickFire("ele", navV, now)
-      if dv ~= 0 then
-        camSel = camSel - dv
-        if camSel < 1 then camSel = 3 end
-        if camSel > 3 then camSel = 1 end
-      end
-      local dh, hh = stickFire("ail", navH, now)
-      if dh ~= 0 then
-        if camSel == 1 then
-          CH_D = clampi(CH_D + dh * 2, 20, 90)
-        elseif camSel == 2 then
-          CH_H = clampi(CH_H + dh * 2, 5, 55)
-        else
-          CH_PITCH = CH_PITCH + dh * 0.05
-          if CH_PITCH < 0.10 then CH_PITCH = 0.10 end
-          if CH_PITCH > 1.10 then CH_PITCH = 1.10 end
         end
       end
     end
@@ -1140,8 +1048,6 @@ local function run(event, touchState)
     drawTitle()
   elseif state == ST_RATES then
     drawRates()
-  elseif state == ST_CAMERA then
-    drawCameraSettings()
   elseif state == ST_PLAY then
     drawScene()
   else
